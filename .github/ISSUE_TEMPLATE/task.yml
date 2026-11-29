@@ -30,7 +30,7 @@ body:
     id: size
     attributes:
       label: Size
-      description: 'S: under a day. M: 1 to 3 days. L: up to a week. One pull request per issue: at most 300 changed lines and 10 files, tests included. Bigger, or several stages? Open one issue per stage.'
+      description: 'S: under a day. M: 1 to 3 days. L: up to a week. One pull request per issue: at most 3000 changed lines and 15 files, tests included, files of about 150 lines (200 at most). Bigger, or several stages? Open one issue per stage.'
       options:
         - S
         - M

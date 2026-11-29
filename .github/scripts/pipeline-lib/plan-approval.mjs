@@ -18,17 +18,36 @@ export const parseJson = (raw) => {
 // plan). The item moves straight to stage:planned only if every check in
 // evaluatePlanApproval passes. Tune these numbers here.
 /** Auto-approval size limits: files the plan touches, and estimated lines. */
-export const PLAN_MAX_FILES = 10;
+export const PLAN_MAX_FILES = 15;
 
 /** Up to this many estimated lines the plan is approved automatically. */
-export const PLAN_AUTO_MAX_LINES = 300;
+export const PLAN_AUTO_MAX_LINES = 3000;
 
 /**
  * Hard limit: above it the work must be split (`scope_split`). Between
  * PLAN_AUTO_MAX_LINES and this limit the plan is posted and the owner
- * approves it (`plan_review_needed`).
+ * approves it (`plan_review_needed`). Equal to PLAN_AUTO_MAX_LINES today, so
+ * size alone never stops a plan for the owner; raise it to bring that band
+ * back.
  */
-export const PLAN_MAX_LINES = 400;
+export const PLAN_MAX_LINES = 3000;
+
+/**
+ * Files that do not count toward the size limits: generated or recorded
+ * output that a person never reviews line by line (screen baselines,
+ * snapshots, the lockfile, data fixtures).
+ */
+const COUNT_EXEMPT_PATTERNS = [
+  /(^|\/)__snapshots__\//,
+  /-snapshots\//,
+  /\.snap$/,
+  /(^|\/)pnpm-lock\.yaml$/,
+  /(^|\/)fixtures?\/.*\.(json|csv|txt|html|xml)$/,
+];
+
+/** True when a planned path is exempt from the file and line counts. */
+const isCountExempt = (path) =>
+  COUNT_EXEMPT_PATTERNS.some((pattern) => pattern.test(path));
 
 /**
  * Problems the planner itself may report (its --json-schema enum, which
@@ -70,9 +89,10 @@ const PLAN_TEXT_FIELDS = ['approach', 'tests', 'risks', 'definition_of_done'];
 /**
  * Structural check of a planned result: both parts present with every
  * required section, every criterion and change well formed. Returns
- * `{ errors, files }`, where `files` is the deduplicated, normalised list of
- * planned paths and `lines` the estimated total (both only meaningful when
- * there are no errors).
+ * `{ errors, files, countedFiles, lines }`: `files` is the deduplicated,
+ * normalised list of planned paths, `countedFiles` the same without the
+ * count-exempt ones, and `lines` the estimated total of the counted changes
+ * (all only meaningful when there are no errors).
  */
 function checkPlanShape(r) {
   const errors = [];
@@ -85,6 +105,7 @@ function checkPlanShape(r) {
   else if (typeof r.signals.needs_secrets_ci_infra !== 'boolean')
     errors.push('`signals` is missing or malformed.');
   const files = new Set();
+  const countedFiles = new Set();
   let lines = 0;
   if (isObj(spec)) {
     for (const f of SPEC_TEXT_FIELDS)
@@ -111,17 +132,25 @@ function checkPlanShape(r) {
           isObj(c) && isText(c.file) ? normalizePath(c.file.trim()) : null;
         if (path === null)
           errors.push(`Change ${i + 1} has no valid repo-relative file.`);
-        else files.add(path);
+        else {
+          files.add(path);
+          if (!isCountExempt(path)) countedFiles.add(path);
+        }
         if (!isObj(c) || !isText(c.project) || !isText(c.change))
           errors.push(`Change ${i + 1} needs a project and a description.`);
         if (!isObj(c) || !Number.isInteger(c.lines) || c.lines < 0)
           errors.push(
             `Change ${i + 1} needs an estimated line count (integer).`,
           );
-        else lines += c.lines;
+        else if (path === null || !isCountExempt(path)) lines += c.lines;
       });
   }
-  return { errors, files: [...files], lines };
+  return {
+    errors,
+    files: [...files],
+    countedFiles: [...countedFiles],
+    lines,
+  };
 }
 
 /**
@@ -179,10 +208,10 @@ export function evaluatePlanApproval(
           `Acceptance criterion ${i + 1} is not testable: ${clean(c.text, 200)}`,
         );
     });
-    if (shape.files.length > maxFiles)
+    if (shape.countedFiles.length > maxFiles)
       fail(
         'scope_split',
-        `The plan touches ${shape.files.length} files (limit ${maxFiles}).`,
+        `The plan touches ${shape.countedFiles.length} files (limit ${maxFiles}).`,
       );
     if (shape.lines > maxLines)
       fail(

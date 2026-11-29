@@ -41,9 +41,9 @@ test('classify: plan (spec + plan in one structured result)', () => {
   assert.equal(ok.result, 'success');
   assert.match(ok.summary, /auto-approved \(2 file\(s\), ~50 lines\)/);
   // failed checks come back as a problem outcome with the reasons
-  const big = plan(withPlan({ changes: filesOf(11) }));
+  const big = plan(withPlan({ changes: filesOf(16) }));
   assert.deepEqual([big.result, big.problem], ['problem', 'scope_split']);
-  assert.match(big.details[0], /11 files/);
+  assert.match(big.details[0], /16 files/);
   // problems the agent reports itself
   const q = plan({
     status: 'problem',
