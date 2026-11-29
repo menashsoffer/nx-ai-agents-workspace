@@ -119,7 +119,7 @@ node -e '
 '
 pnpm install --no-frozen-lockfile # adding a dependency; CI=true would default to frozen
 printf "import '@smoke/devtools';\n" >> apps/shop/src/main.tsx
-if lint_out="$(pnpm nx lint shop --skip-nx-cache 2>&1)"; then
+if lint_out="$(pnpm nx lint shop --skip-nx-cache --output-style=static 2>&1)"; then
   fail "lint accepted a scope:product -> scope:dev import"
 fi
 grep -q 'scope:product' <<<"$lint_out" || fail "lint failed for another reason: $lint_out"
