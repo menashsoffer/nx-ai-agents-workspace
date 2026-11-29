@@ -31,26 +31,33 @@ const plan = (raw) =>
 const withLines = (lines) => withPlan({ changes: filesOf(1, lines) });
 const part = (n) => ({ title: `Part ${n}`, body: `Goal ${n}` });
 
-test('plan size bands: 300 and 400 lines', () => {
-  assert.equal(PLAN_AUTO_MAX_LINES, 300);
-  assert.equal(PLAN_MAX_LINES, 400);
-  assert.equal(evaluatePlanApproval(withLines(300)).approved, true);
-  const band = evaluatePlanApproval(withLines(301));
+const BAND = { autoMaxLines: 300, maxLines: 400 };
+
+test('plan size bands: configurable auto and hard line limits', () => {
+  assert.equal(PLAN_AUTO_MAX_LINES, 3000);
+  assert.equal(PLAN_MAX_LINES, 3000);
+  assert.equal(evaluatePlanApproval(withLines(3000)).approved, true);
+  assert.equal(evaluatePlanApproval(withLines(3002)).problem, 'scope_split');
+  assert.equal(evaluatePlanApproval(withLines(300), BAND).approved, true);
+  const band = evaluatePlanApproval(withLines(301), BAND);
   assert.equal(band.approved, false);
   assert.equal(band.problem, 'plan_review_needed');
   assert.deepEqual(band.questions, []);
   assert.equal(
-    evaluatePlanApproval(withLines(400)).problem,
-    'plan_review_needed',
+    evaluatePlanApproval(withLines(402), BAND).problem,
+    'scope_split',
   );
-  assert.equal(evaluatePlanApproval(withLines(402)).problem, 'scope_split');
   // too many files wins over the band
-  const many = withPlan({ changes: filesOf(11, 28) });
+  const many = withPlan({ changes: filesOf(16, 28) });
   assert.equal(evaluatePlanApproval(many).problem, 'scope_split');
 });
 
 test('plan_review_needed: a routable outcome that goes to a human', () => {
-  const outcome = plan(withLines(350));
+  const outcome = classifyPlan({
+    jobResult: 'success',
+    raw: JSON.stringify(withLines(350)),
+    limits: BAND,
+  });
   assert.deepEqual(
     [outcome.result, outcome.problem],
     ['problem', 'plan_review_needed'],

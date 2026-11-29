@@ -113,20 +113,21 @@ Plan them only when the task needs them, and keep them minimal.
 
 ## Size
 
-Three bands, by your honest line estimate over all files in `plan.changes`:
+Two limits, by your honest line estimate over the counted files in
+`plan.changes`:
 
-- Up to **300 changed lines** and **10 files**: approved automatically.
-- Over 300 and up to **400 lines** (still at most 10 files): a sound plan,
-  but a human must approve it before development starts. Return it as
-  `planned`; the pipeline posts it for the owner. Prefer to trim the
-  scope into the first band when the issue allows it (for example by
-  leaving a clearly separable part to `out_of_scope`), but never shrink the
-  estimate to fit.
-- Over 400 lines or over 10 files, or touching a path that can never be
+- Up to **3000 changed lines** and **15 files**: approved automatically.
+- Over 3000 lines or over 15 files, or touching a path that can never be
   approved (see `protected_surface`): return `scope_split`.
 
-Count the test files, and count changed baselines or fixtures as files.
-Size the work as it is; do not shrink numbers to fit a band.
+**Size of each file.** Plan files of about **150 lines**, never over **200**.
+When a file would pass that, plan several small modules (a thin entry point
+plus modules, case tables in their own files) instead of one long file.
+
+Count the test files. Do **not** count screen baselines, snapshots, the
+lockfile or data fixtures (`*-snapshots/`, `__snapshots__/`, `*.snap`,
+`pnpm-lock.yaml`, JSON or CSV under `fixtures/`): they do not count toward
+the file or line limits. Size the work as it is; do not shrink numbers to fit.
 
 ## The split
 
@@ -134,7 +135,7 @@ Size the work as it is; do not shrink numbers to fit a band.
 Then it is the issue cut into **two to six parts, in the order they must be
 built**, each one a pull request of its own:
 
-- Each part fits the first band (at most 300 lines and 10 files) with its
+- Each part fits the limits (at most 3000 lines and 15 files) with its
   tests, and leaves the product working: no part may need a later one to
   pass `npm run check`.
 - Each part is a complete issue, in the repository's task format, written in

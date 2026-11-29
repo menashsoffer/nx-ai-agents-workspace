@@ -24,8 +24,9 @@ test('auto-approval: a complete, small, in-scope result is approved', () => {
     ],
     lines: 50,
   });
-  assert.equal(PLAN_MAX_FILES, 10);
-  assert.equal(PLAN_MAX_LINES, 400);
+  assert.equal(PLAN_MAX_FILES, 15);
+  assert.equal(PLAN_AUTO_MAX_LINES, 3000);
+  assert.equal(PLAN_MAX_LINES, 3000);
 });
 
 test('auto-approval: schema failures are invalid_output (re-plan)', () => {
@@ -188,26 +189,24 @@ test('auto-approval: size limits are scope_split, both thresholds inclusive', ()
   assert.equal(at(PLAN_MAX_FILES, 1).approved, true, 'exactly the file limit');
   const tooManyFiles = at(PLAN_MAX_FILES + 1, 1);
   assert.equal(tooManyFiles.problem, 'scope_split');
-  assert.match(tooManyFiles.details[0], /11 files \(limit 10\)/);
-  // 4 files x 75 lines = exactly the auto-approval line limit
+  assert.match(tooManyFiles.details[0], /16 files \(limit 15\)/);
+  // 4 files x 750 lines = exactly the auto-approval line limit
   assert.equal(
     at(4, PLAN_AUTO_MAX_LINES / 4).approved,
     true,
     'exactly the auto-approval line limit',
   );
-  // 4 files x 76 lines = 304: a sound plan the owner must approve
-  const needsOwner = at(4, PLAN_AUTO_MAX_LINES / 4 + 1);
-  assert.equal(needsOwner.problem, 'plan_review_needed');
-  assert.match(needsOwner.details[0], /304 changed lines/);
-  // 4 files x 100 lines = exactly the hard line limit
-  assert.equal(
-    at(4, PLAN_MAX_LINES / 4).problem,
-    'plan_review_needed',
-    'exactly the hard line limit',
-  );
+  // the band between the auto limit and the hard limit is empty by default
   const tooManyLines = at(4, PLAN_MAX_LINES / 4 + 1);
   assert.equal(tooManyLines.problem, 'scope_split');
-  assert.match(tooManyLines.details[0], /404 changed lines \(limit 400\)/);
+  assert.match(tooManyLines.details[0], /3004 changed lines \(limit 3000\)/);
+  // with a band configured, the owner approves between the two limits
+  const banded = evaluatePlanApproval(withPlan({ changes: filesOf(4, 76) }), {
+    autoMaxLines: 300,
+    maxLines: 400,
+  });
+  assert.equal(banded.problem, 'plan_review_needed');
+  assert.match(banded.details[0], /304 changed lines/);
   // the same file listed twice counts once
   const dup = evaluatePlanApproval(
     withPlan({
@@ -240,4 +239,18 @@ test('auto-approval: size limits are scope_split, both thresholds inclusive', ()
     evaluatePlanApproval(planned(), { autoMaxLines: 50 }).approved,
     true,
   );
+});
+
+test('auto-approval: baselines, snapshots and the lockfile do not count', () => {
+  const exempt = [
+    'apps/site-e2e/src/home.spec.ts-snapshots/home-chromium.png',
+    'libs/ui/src/lib/__snapshots__/banner.snap',
+    'pnpm-lock.yaml',
+    'apps/site/src/fixtures/cities.json',
+  ].map((file) => ({ project: 'site', file, change: 'x', lines: 5000 }));
+  const ev = evaluatePlanApproval(
+    withPlan({ changes: [...filesOf(PLAN_MAX_FILES, 1), ...exempt] }),
+  );
+  assert.equal(ev.approved, true);
+  assert.equal(ev.lines, PLAN_MAX_FILES);
 });
